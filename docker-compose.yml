@@ -50,10 +50,6 @@ services:
 
   app-green:
     image: ${GREEN_IMAGE:-zero-downtime-deploy:local}
-    build:
-      context: .
-      args:
-        APP_VERSION: ${APP_VERSION:-dev}
     environment:
       APP_COLOR: green
       APP_VERSION: ${APP_VERSION:-dev}

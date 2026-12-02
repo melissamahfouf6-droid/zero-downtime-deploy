@@ -70,7 +70,10 @@ upstream app_upstream {
     keepalive 16;
 }
 EOF
-  mv "$tmp" "$UPSTREAM_FILE"
+  # Nginx runs as a different user inside the container. mktemp is mode 600,
+  # which that user cannot read.
+  install -m 0644 "$tmp" "$UPSTREAM_FILE"
+  rm -f "$tmp"
 }
 
 poll_health() {
@@ -125,7 +128,7 @@ reload_nginx() {
 restore_upstream() {
   local backup="$1"
   if [[ -n "$backup" && -f "$backup" ]]; then
-    cp "$backup" "$UPSTREAM_FILE"
+    install -m 0644 "$backup" "$UPSTREAM_FILE"
     reload_nginx || log "restored upstream file; nginx reload still failing"
   fi
 }

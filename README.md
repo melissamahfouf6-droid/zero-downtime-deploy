@@ -64,7 +64,7 @@ The active color is the one Nginx is using. A health failure never rewrites `ngi
 ```bash
 cp .env.example .env
 docker compose up -d postgres
-docker compose build
+docker compose build app-blue
 ./scripts/deploy.sh zero-downtime-deploy:local
 curl -fsS http://127.0.0.1:8091/health
 curl -fsS http://127.0.0.1:8091/version

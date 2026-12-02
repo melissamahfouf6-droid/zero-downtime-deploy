@@ -5,7 +5,10 @@
 FROM python:3.12-slim AS deps
 WORKDIR /build
 COPY app/requirements.txt .
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+# pip does not create the prefix directory when the requirements file
+# installs nothing. Keep the directory so the runtime stage can copy it.
+RUN mkdir -p /install \
+    && pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 FROM python:3.12-slim AS runtime
 RUN groupadd --gid 10001 app \
