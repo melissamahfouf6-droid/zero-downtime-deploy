@@ -1,0 +1,102 @@
+# Blue and green run the same service definition with different images and host
+# ports. Nginx is the only process published beyond localhost.
+name: zero-downtime-deploy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-deploy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-deploy}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-deploy} -d ${POSTGRES_DB:-deploy}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [data]
+    restart: unless-stopped
+
+  app-blue:
+    image: ${BLUE_IMAGE:-zero-downtime-deploy:local}
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+    environment:
+      APP_COLOR: blue
+      APP_VERSION: ${APP_VERSION:-dev}
+      PORT: "8080"
+    ports:
+      - "127.0.0.1:${BLUE_PORT:-18081}:8080"
+    networks: [edge]
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 3s
+
+  app-green:
+    image: ${GREEN_IMAGE:-zero-downtime-deploy:local}
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+    environment:
+      APP_COLOR: green
+      APP_VERSION: ${APP_VERSION:-dev}
+      PORT: "8080"
+    ports:
+      - "127.0.0.1:${GREEN_PORT:-18082}:8080"
+    networks: [edge]
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 3s
+
+  nginx:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    ports:
+      - "127.0.0.1:${PROXY_PORT:-8091}:8080"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/upstream.conf:/etc/nginx/upstream.conf:ro
+    networks: [edge]
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  edge:
+  data:
+
+volumes:
+  pgdata:

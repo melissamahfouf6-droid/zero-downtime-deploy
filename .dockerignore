@@ -1,0 +1,16 @@
+.git
+.github
+.env
+.env.*
+backups
+tests
+scripts
+nginx
+docs
+*.md
+Dockerfile
+docker-compose.yml
+Makefile
+**/__pycache__
+**/*.pyc
+**/*.sarif

@@ -1,0 +1,5 @@
+# Runtime dependencies for the sample service.
+# The service uses the Python standard library. Keep this file so the
+# Dockerfile can cache the dependency layer separately from application code.
+# Add pinned packages here when the service grows, for example:
+# fastapi==0.115.6
