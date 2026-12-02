@@ -17,6 +17,7 @@ HEALTH_DELAY_SECONDS="${HEALTH_DELAY_SECONDS:-2}"
 DRAIN_SECONDS="${DRAIN_SECONDS:-5}"
 BLUE_PORT="${BLUE_PORT:-18081}"
 GREEN_PORT="${GREEN_PORT:-18082}"
+PROXY_PORT="${PROXY_PORT:-8091}"
 NGINX_RELOAD_ATTEMPTS="${NGINX_RELOAD_ATTEMPTS:-10}"
 NGINX_RELOAD_DELAY_SECONDS="${NGINX_RELOAD_DELAY_SECONDS:-1}"
 PULL_POLICY="${PULL_POLICY:-missing}"
@@ -70,9 +71,10 @@ upstream app_upstream {
     keepalive 16;
 }
 EOF
-  # Nginx runs as a different user inside the container. mktemp is mode 600,
-  # which that user cannot read.
-  install -m 0644 "$tmp" "$UPSTREAM_FILE"
+  # Redirect onto the existing path. install and mv replace the inode, and a
+  # running Nginx container would keep the file that was mounted at start.
+  cat "$tmp" >"$UPSTREAM_FILE"
+  chmod 0644 "$UPSTREAM_FILE"
   rm -f "$tmp"
 }
 
@@ -110,11 +112,23 @@ stop_color() {
   compose rm -f "app-${color}"
 }
 
+upstream_matches_container() {
+  local inside
+  inside="$(compose exec -T nginx cat /etc/nginx/upstream.conf 2>/dev/null || true)"
+  [[ -n "$inside" && "$inside" == "$(cat "$UPSTREAM_FILE")" ]]
+}
+
 reload_nginx() {
   local attempt
   compose up -d --no-deps --pull missing nginx
   for ((attempt = 1; attempt <= NGINX_RELOAD_ATTEMPTS; attempt++)); do
     if compose exec -T nginx nginx -s reload; then
+      if upstream_matches_container; then
+        return 0
+      fi
+      # The container is still serving the file from before this deploy.
+      log "nginx is serving a stale upstream file; recreating the proxy"
+      compose up -d --no-deps --force-recreate --pull missing nginx
       return 0
     fi
     log "nginx reload attempt ${attempt}/${NGINX_RELOAD_ATTEMPTS} failed"
@@ -128,7 +142,8 @@ reload_nginx() {
 restore_upstream() {
   local backup="$1"
   if [[ -n "$backup" && -f "$backup" ]]; then
-    install -m 0644 "$backup" "$UPSTREAM_FILE"
+    cat "$backup" >"$UPSTREAM_FILE"
+    chmod 0644 "$UPSTREAM_FILE"
     reload_nginx || log "restored upstream file; nginx reload still failing"
   fi
 }
@@ -179,6 +194,15 @@ deploy() {
     log "nginx reload failed; reverting upstream and removing app-${target}"
     restore_upstream "$backup"
     stop_color "$target" || log "could not remove app-${target} after reload failure"
+    return 1
+  fi
+
+  local proxy_url
+  proxy_url="http://127.0.0.1:${PROXY_PORT}/health"
+  if ! poll_health "$proxy_url"; then
+    log "proxy health failed for app-${target}; reverting and leaving ${active:-none} live"
+    restore_upstream "$backup"
+    stop_color "$target" || log "could not remove app-${target} after proxy failure"
     return 1
   fi
 

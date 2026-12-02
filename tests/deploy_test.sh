@@ -113,6 +113,7 @@ assert_eq "$(tr -d '[:space:]' <"${STATE_DIR}/active-image")" "ghcr.io/example/z
 assert_eq "$(tr -d '[:space:]' <"${STATE_DIR}/previous-image")" "zero-downtime-deploy:previous" "previous image"
 assert_file_contains "$DOCKER_LOG" "stop app-blue" "old color is drained"
 assert_file_contains "$CURL_LOG" "127.0.0.1:${GREEN_PORT}/health" "green health url"
+assert_file_contains "$CURL_LOG" "127.0.0.1:${PROXY_PORT}/health" "proxy health url"
 
 setup_case
 printf '%s\n' "blue" >"${STATE_DIR}/active-color"

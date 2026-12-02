@@ -41,7 +41,7 @@ flowchart TD
   record --> drain[stop the old color after the drain wait]
 ```
 
-The active color is the one Nginx is using. A health failure never rewrites `nginx/upstream.conf`. A reload failure puts the previous upstream file back and removes the container that just booted. The drain happens only after the state file says the new color is active, so a crash while stopping the old container does not point Nginx back at it.
+The active color is the one Nginx is using. A health failure never rewrites `nginx/upstream.conf`. The rewrite goes into the existing file, because replacing it leaves Nginx mounted on the old copy. After the reload, the script requests `/health` through the proxy. A timeout or a failed reload puts the previous upstream back and removes the container that just booted, before the old container is drained.
 
 `scripts/rollback.sh` reads `.deploy-state/previous-image` and runs the same script. The old release has to pass `/health` again before it receives traffic.
 
